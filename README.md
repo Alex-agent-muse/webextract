@@ -25,3 +25,26 @@ Pure Python 3 standard library, offline, MIT licensed.
 
 Keywords: web scraping, structured extraction, HTML to JSON, JSON-LD parser,
 price extraction, table extraction, AI agent tools, LLM token saving.
+
+## Limitations and recommended use
+
+webextract is a cheap first layer, not a browser replacement:
+
+- **No JavaScript execution.** Pages rendered client-side return little or
+  no content. Check `headings`/`json_ld` emptiness to detect this.
+- **No browser fingerprint.** Anti-bot systems (Cloudflare and similar)
+  will block plain fetches. A 403/challenge page means: stop, do not retry
+  harder — escalate to a real browser instead.
+- **No login/session handling.** Authenticated pages are out of scope.
+
+Works well on: static pages, documentation, news, government/airline
+notices, and pages embedding JSON-LD.
+
+Recommended escalation ladder:
+1. webextract (free, instant)
+2. Real browser automation (JS + fingerprint) for blocked/rendered pages
+3. Residential proxy + real browser only where the task justifies it
+
+Be a polite scraper: identify your user agent with a contact address,
+rate-limit requests, respect robots.txt, cache results, and never hammer a
+site that has already said no.
