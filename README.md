@@ -48,3 +48,8 @@ Recommended escalation ladder:
 Be a polite scraper: identify your user agent with a contact address,
 rate-limit requests, respect robots.txt, cache results, and never hammer a
 site that has already said no.
+
+## diff-alert
+Watch a page and report only changes: `diff_alert(url, state_file)` returns
+`{changed, diff}`. First run saves a snapshot; later runs diff against it.
+Use for price/policy/schedule pages on a cron — no change, no tokens.

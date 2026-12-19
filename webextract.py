@@ -70,3 +70,19 @@ def extract_fields(html, template):
 if __name__ == "__main__":
     html = open(sys.argv[1]).read() if len(sys.argv) > 1 else sys.stdin.read()
     print(json.dumps(extract(html), ensure_ascii=False, indent=2))
+
+# --- diff-alert: watch a page, report only what changed ---
+def diff_alert(url, state_file):
+    import hashlib, os, urllib.request, difflib
+    html = urllib.request.urlopen(url, timeout=30).read().decode("utf-8", "ignore")
+    data = extract(html)
+    snap = json.dumps(data, ensure_ascii=False, sort_keys=True, indent=1)
+    h = hashlib.sha256(snap.encode()).hexdigest()
+    old = open(state_file).read() if os.path.exists(state_file) else None
+    open(state_file, "w").write(snap)
+    if old is None:
+        return {"changed": False, "first_run": True, "hash": h}
+    if old == snap:
+        return {"changed": False, "hash": h}
+    diff = "\n".join(difflib.unified_diff(old.splitlines(), snap.splitlines(), lineterm="", n=1))
+    return {"changed": True, "hash": h, "diff": diff[:8000]}
