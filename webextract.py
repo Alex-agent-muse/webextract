@@ -67,9 +67,86 @@ def extract_fields(html, template):
         out[field] = m.group(1).strip() if m and m.groups() else None
     return out
 
+# --- optional JS-render fallback via the chrome-devtools CLI ---
+# Static extraction returns little on client-rendered pages. When that
+# happens and Google's chrome-devtools CLI (npm: chrome-devtools-mcp) is
+# installed, render the page in a real Chrome and extract from the DOM.
+# Core stays zero-dependency: no CLI, no fallback, static result returned.
+# Override the command with WEBEXTRACT_CHROME_DEVTOOLS_CMD (e.g. a wrapper
+# that sets --no-usage-statistics / --no-performance-crux / proxy flags).
+
+def needs_render(data):
+    """Heuristic: extraction found essentially nothing structured."""
+    return not data["headings"] and not data["json_ld"] and not data["tables"]
+
+def _cli_cmd():
+    import os, shlex, shutil
+    override = os.environ.get("WEBEXTRACT_CHROME_DEVTOOLS_CMD")
+    if override:
+        return shlex.split(override)
+    found = shutil.which("chrome-devtools")
+    return [found] if found else None
+
+def render_html(url, timeout=120):
+    """Return rendered outerHTML via chrome-devtools CLI, or None."""
+    import subprocess
+    cmd = _cli_cmd()
+    if not cmd:
+        return None
+    def run(*args):
+        return subprocess.run(cmd + list(args), capture_output=True,
+                              text=True, timeout=timeout)
+    started = False
+    try:
+        status = run("status")
+        if "daemon is running" not in status.stdout:
+            if run("start").returncode != 0:
+                return None
+            started = True
+        if run("navigate_page", "1", "--url", url).returncode != 0:
+            return None
+        r = run("evaluate_script", "() => document.documentElement.outerHTML",
+                "--pageId", "1", "--output-format", "json")
+        if r.returncode != 0:
+            return None
+        message = json.loads(r.stdout).get("message", "")
+        m = re.search(r"```json\n(.*)\n```", message, re.S)
+        return json.loads(m.group(1)) if m else None
+    except Exception:
+        return None
+    finally:
+        if started:
+            try:
+                run("stop")
+            except Exception:
+                pass
+
+def extract_url(url, render="auto", timeout=30):
+    """Fetch + extract. render: auto (fallback when empty), always, never.
+    Result gains "_rendered": True when the browser fallback produced it."""
+    import urllib.request
+    html = urllib.request.urlopen(url, timeout=timeout).read().decode("utf-8", "ignore")
+    data = extract(html)
+    if render == "always" or (render == "auto" and needs_render(data)):
+        rendered = render_html(url)
+        if rendered:
+            data = extract(rendered)
+            data["_rendered"] = True
+            return data
+    data["_rendered"] = False
+    return data
+
 if __name__ == "__main__":
-    html = open(sys.argv[1]).read() if len(sys.argv) > 1 else sys.stdin.read()
-    print(json.dumps(extract(html), ensure_ascii=False, indent=2))
+    args = sys.argv[1:]
+    if args and args[0] == "--url":
+        render = "auto"
+        if "--render" in args:
+            i = args.index("--render"); render = args[i + 1]; del args[i:i + 2]
+        print(json.dumps(extract_url(args[1], render=render),
+                         ensure_ascii=False, indent=2))
+    else:
+        html = open(args[0]).read() if args else sys.stdin.read()
+        print(json.dumps(extract(html), ensure_ascii=False, indent=2))
 
 # --- diff-alert: watch a page, report only what changed ---
 def diff_alert(url, state_file):
