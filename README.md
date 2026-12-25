@@ -30,8 +30,10 @@ price extraction, table extraction, AI agent tools, LLM token saving.
 
 webextract is a cheap first layer, not a browser replacement:
 
-- **No JavaScript execution.** Pages rendered client-side return little or
-  no content. Check `headings`/`json_ld` emptiness to detect this.
+- **No JavaScript execution** in the static path. Pages rendered
+  client-side return little or no content — unless the optional
+  chrome-devtools CLI fallback below is installed, in which case
+  `extract_url` renders them in a real Chrome.
 - **No browser fingerprint.** Anti-bot systems (Cloudflare and similar)
   will block plain fetches. A 403/challenge page means: stop, do not retry
   harder — escalate to a real browser instead.
@@ -51,9 +53,16 @@ site that has already said no.
 
 ## Optional JS-render fallback (chrome-devtools CLI)
 
-Client-rendered pages extract to almost nothing statically. If Google's
-`chrome-devtools` CLI (npm package `chrome-devtools-mcp`) is installed,
-`extract_url` can render the page in a real Chrome and extract from the
+Client-rendered pages extract to almost nothing statically. Install
+Google's `chrome-devtools` CLI and `extract_url` gains a real-browser
+render path:
+
+```bash
+npm install -g chrome-devtools-mcp   # provides the `chrome-devtools` command
+chrome-devtools --version
+```
+
+With the CLI on PATH, `extract_url` can render the page in a real Chrome and extract from the
 rendered DOM — still structured JSON, still no LLM:
 
 ```python
