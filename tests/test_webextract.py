@@ -23,6 +23,35 @@ def test_fields():
     r = extract_fields(HTML, {"price": r"HKD\s?([0-9.]+)"})
     assert r["price"] == "699.23"
 
+def test_needs_render():
+    from webextract import needs_render
+    assert needs_render(extract("<html><body><div id=app></div></body></html>"))
+    assert not needs_render(extract(HTML))
+
+def test_render_fallback_fake_cli(tmp=None):
+    """Fake chrome-devtools CLI: status fails, start/navigate ok,
+    evaluate returns rendered HTML in the real CLI's JSON envelope."""
+    import json, os, stat, tempfile
+    from webextract import render_html
+    rendered = "<html><head><title>Rendered</title></head><body><h1>JS Content</h1></body></html>"
+    envelope = json.dumps({"message": "Script ran on page and returned:\n```json\n"
+                            + json.dumps(rendered) + "\n```"})
+    script = ("#!/bin/sh\n"
+              "case \"$1\" in\n"
+              "  status) exit 1;;\n"
+              "  evaluate_script) cat <<'EOF'\n" + envelope + "\nEOF\n;;\n"
+              "  *) exit 0;;\n"
+              "esac\n")
+    with tempfile.TemporaryDirectory() as d:
+        fake = os.path.join(d, "chrome-devtools")
+        open(fake, "w").write(script)
+        os.chmod(fake, os.stat(fake).st_mode | stat.S_IEXEC)
+        os.environ["WEBEXTRACT_CHROME_DEVTOOLS_CMD"] = fake
+        try:
+            assert render_html("https://example.com") == rendered
+        finally:
+            del os.environ["WEBEXTRACT_CHROME_DEVTOOLS_CMD"]
+
 if __name__ == "__main__":
-    test_extract(); test_fields()
+    test_extract(); test_fields(); test_needs_render(); test_render_fallback_fake_cli()
     print("all tests passed")

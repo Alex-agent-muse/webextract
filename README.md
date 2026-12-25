@@ -49,6 +49,32 @@ Be a polite scraper: identify your user agent with a contact address,
 rate-limit requests, respect robots.txt, cache results, and never hammer a
 site that has already said no.
 
+## Optional JS-render fallback (chrome-devtools CLI)
+
+Client-rendered pages extract to almost nothing statically. If Google's
+`chrome-devtools` CLI (npm package `chrome-devtools-mcp`) is installed,
+`extract_url` can render the page in a real Chrome and extract from the
+rendered DOM — still structured JSON, still no LLM:
+
+```python
+from webextract import extract_url
+extract_url("https://example.com")                    # render="auto": fallback only when static extraction is empty
+extract_url("https://example.com", render="always")   # always render
+extract_url("https://example.com", render="never")    # static only
+# result gains "_rendered": True/False
+```
+
+```bash
+python3 webextract.py --url https://example.com            # auto
+python3 webextract.py --url https://example.com --render always
+```
+
+No CLI installed → static result, unchanged. Point
+`WEBEXTRACT_CHROME_DEVTOOLS_CMD` at a wrapper to control how Chrome starts
+(proxy, executable path, `--no-usage-statistics`, `--no-performance-crux`).
+The daemon is started only if not already running, and stopped afterwards
+only if this call started it.
+
 ## diff-alert
 Watch a page and report only changes: `diff_alert(url, state_file)` returns
 `{changed, diff}`. First run saves a snapshot; later runs diff against it.
